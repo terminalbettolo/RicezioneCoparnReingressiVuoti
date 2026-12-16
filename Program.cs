@@ -37,7 +37,7 @@ namespace RicezioneCoparnReingressiVuoti
                         // 1. Leggo il container dal file FTP
                         string container = LeggiContainerFTP(nomeFile);
 
-                        ScriviLog("FILE: " + nomeFile +" - CONTAINER: " + container);
+                       // ScriviLog("FILE: " + nomeFile +" - CONTAINER: " + container); //da mettere un percorso corretto
 
                         // Eseguo il controllo 
                         bool trovato = BookingGiaPresente(container);
@@ -69,6 +69,7 @@ namespace RicezioneCoparnReingressiVuoti
             Console.WriteLine("Elaborazione terminata");
             Console.WriteLine("Totale righe EQD: " + totaleRighe);
             Console.WriteLine("Totale errori SQL: " + totaleErrori);
+            return;
         }
 
 
@@ -80,7 +81,7 @@ namespace RicezioneCoparnReingressiVuoti
         {
             List<string> files = new List<string>();
 
-            string url = Globale.ServerFTP.TrimEnd('/') +  "/" + Globale.PathOrigine.Trim('/');
+            string url = Globale.ServerFTP.TrimEnd('/') +  "/" + Globale.PathOrigine;
 
             FtpWebRequest request = (FtpWebRequest)WebRequest.Create(url);
 
@@ -129,8 +130,8 @@ namespace RicezioneCoparnReingressiVuoti
             request.KeepAlive = false;
             request.UseBinary = true;
 
-            string container = null;
-            int numeroEQD = 0;
+            string container = "";
+            //int numeroEQD = 0;
 
             using (FtpWebResponse response = (FtpWebResponse)request.GetResponse())
             using (Stream stream = response.GetResponseStream())
@@ -138,7 +139,8 @@ namespace RicezioneCoparnReingressiVuoti
             {
                 string riga;
 
-                while ((riga = reader.ReadLine()) != null)
+                //cerco il contenitore: da accordi con G.Rossi ogni file contiene un solo Contenitore
+                while ((riga = reader.ReadLine()) != null && container == "")
                 {
                     // Gestisco anche eventuali segmenti EDIFACT separati dal carattere '
                     string[] segmenti = riga.Split('\'');
@@ -149,30 +151,19 @@ namespace RicezioneCoparnReingressiVuoti
                         Tempsegmento = segmento.Trim();
 
                         if (Tempsegmento.StartsWith("EQD+"))
-                        {
-                            numeroEQD++;
-
-                            if (numeroEQD == 1)
-                            {
-                                container = EstraiContenitore(Tempsegmento);
-                            }
+                        {                           
+                           container = EstraiContenitore(Tempsegmento);
+                           break;
                         }
                     }
                 }
             }
 
-            if (numeroEQD == 0)
+            if (container == "")
             {
-                throw new Exception(
-                    "Nessun segmento EQD trovato");
+                throw new Exception("Nessun segmento EQD trovato");
             }
-
-            if (numeroEQD > 1)
-            {
-                throw new Exception(
-                    "Trovati più segmenti EQD nel file");
-            }
-
+           
             return container;
         }
 
@@ -250,7 +241,7 @@ namespace RicezioneCoparnReingressiVuoti
                 }
 
             } //fine try
-            catch (Exception ex)
+            catch (Exception )
             {
                 //File.AppendAllText(HttpContext.Current.Server.MapPath("~/") + "/LogCoparn.txt", ex.Message + Environment.NewLine + Environment.NewLine);
                 //sendEmail("web service x GateOnLine (CreaCoparn) ha generato un'eccezione Problema non meglio definito: " + ex.Message, destinatariMail);
@@ -265,7 +256,7 @@ namespace RicezioneCoparnReingressiVuoti
         {
             string urlOrigine = Globale.ServerFTP + "/" + Globale.PathOrigine + nomeFile.TrimStart('/');
 
-            PathDest = Globale.PathDestinazione + nomeFile;
+            PathDest = PathDest + nomeFile;
 
             FtpWebRequest request = (FtpWebRequest)WebRequest.Create(urlOrigine);
             request.Method = WebRequestMethods.Ftp.Rename;
@@ -277,8 +268,7 @@ namespace RicezioneCoparnReingressiVuoti
             request.UsePassive = true;
             request.KeepAlive = false;
 
-            using (FtpWebResponse response =
-                   (FtpWebResponse)request.GetResponse())
+            using (FtpWebResponse response = (FtpWebResponse)request.GetResponse())
             {
                 Console.WriteLine(
                     "File spostato: " + nomeFile);
